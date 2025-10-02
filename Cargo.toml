@@ -1,0 +1,25 @@
+[package]
+name = "model-1"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+chrono = "0.4"
+csv = "1.3"
+enum_dispatch = "0.3.13"
+flate2 = { version = "1.1", features = ["zlib-rs"], default-features = false }
+indicatif = "0.18.0"
+kanal = "0.1.1"
+lightgbm3 = { version = "1.0.8", features = ["openmp"] }
+minstant = "0.1.7"
+nalgebra = "0.34"
+ndarray = { version = "0.16.1", features = ["blas"]}
+ndarray-linalg = { version = "0.17.0", features = ["openblas-system"] }
+rand = "0.9"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+smallstr = { version = "0.3.0", features = ["serde"] }
+time = { version = "0.3", features = ["serde", "macros"]}
+watermill = "0.1.2"
+wrls = { path = "../wrls" }
