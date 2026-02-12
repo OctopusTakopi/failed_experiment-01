@@ -731,6 +731,24 @@ fn main() -> Result<(), anyhow::Error> {
         let x_test = Array2::from_shape_vec((test_n, n_features), test_xs.clone()).unwrap();
         let y_train = Array1::from_vec(train_ys.clone());
 
+        // Calculate and print ICs
+        let ics = calculate_ic(&x_train, &y_train);
+        let feature_names = get_feature_names();
+
+        println!(
+            "Horizon {}: Mean IC = {:.4}",
+            h,
+            ics.iter().sum::<f64>() / ics.len() as f64
+        );
+
+        println!("Feature IC Report for Horizon {}:", h);
+        println!("{:<50} | {:<10}", "Feature Name", "IC");
+        println!("{:-<50}-|-{:-<10}", "", "");
+        for (name, ic) in feature_names.iter().zip(ics.iter()) {
+            println!("{:<50} | {:.4}", name, ic);
+        }
+        println!();
+
         let mean_train_x = x_train.mean_axis(Axis(0)).unwrap();
         let std_train_x = x_train
             .std_axis(Axis(0), 0.0)
@@ -850,4 +868,398 @@ fn ridge_regression(x: &Array2<f64>, y: &Array1<f64>, alpha: f64) -> Array1<f64>
     let xty = x.t().dot(y);
     let res = xtx.solve_into(xty).unwrap();
     res
+}
+
+fn calculate_ic(features: &Array2<f64>, targets: &Array1<f64>) -> Vec<f64> {
+    let n_features = features.shape()[1];
+    let mut ics = Vec::with_capacity(n_features);
+
+    let y_mean = targets.mean().unwrap();
+    let y_std = targets.std(0.0);
+
+    if y_std == 0.0 {
+        return vec![0.0; n_features];
+    }
+
+    for i in 0..n_features {
+        let feature_col = features.column(i);
+        let x_mean = feature_col.mean().unwrap();
+        let x_std = feature_col.std(0.0);
+
+        if x_std == 0.0 {
+            ics.push(0.0);
+        } else {
+            let covariance =
+                (&feature_col - x_mean).dot(&(targets - y_mean)) / features.shape()[0] as f64;
+            let ic = covariance / (x_std * y_std);
+            ics.push(ic);
+        }
+    }
+    ics
+}
+
+fn get_feature_names() -> Vec<String> {
+    let mut names = Vec::new();
+    let depths = vec![5, 10, 20, 40, 80, 160];
+    let notionals = vec![10000.0, 20000.0, 40000.0, 80000.0, 100000.0, 160000.0];
+
+    // f_d_imb
+    for d in &depths {
+        names.push(format!("depth_imb_{}", d));
+    }
+    // f_d_nimb
+    for d in &depths {
+        names.push(format!("notional_depth_imb_{}", d));
+    }
+
+    // f_d_buy_slippage + ema + slope
+    for n in &notionals {
+        names.push(format!("buy_slippage_{}", n));
+    }
+    for n in &notionals {
+        names.push(format!("buy_slippage_ema_{}", n));
+    }
+    for n in &notionals {
+        names.push(format!("buy_slippage_slope_{}", n));
+    }
+
+    // f_d_sell_slippage + ema + slope
+    for n in &notionals {
+        names.push(format!("sell_slippage_{}", n));
+    }
+    for n in &notionals {
+        names.push(format!("sell_slippage_ema_{}", n));
+    }
+    for n in &notionals {
+        names.push(format!("sell_slippage_slope_{}", n));
+    }
+
+    // f_trade_imbalance
+    names.push("trade_imb".to_string());
+    names.push("trade_imb_ema".to_string());
+    names.push("trade_imb_slope".to_string());
+
+    // f_k_imbalance
+    names.push("kline_imb".to_string());
+    names.push("kline_imb_ema".to_string());
+    names.push("kline_imb_slope".to_string());
+
+    // f_bt_imbalance
+    names.push("bt_imb".to_string());
+    names.push("bt_imb_ema".to_string());
+    names.push("bt_imb_slope".to_string());
+
+    // f_bt_spread
+    names.push("bt_spread".to_string());
+    names.push("bt_spread_ema".to_string());
+    names.push("bt_spread_slope".to_string());
+
+    // s_trade_imbalance
+    names.push("spot_trade_imb".to_string());
+    names.push("spot_trade_imb_ema".to_string());
+    names.push("spot_trade_imb_slope".to_string());
+
+    // s_k_imbalance
+    names.push("spot_kline_imb".to_string());
+    names.push("spot_kline_imb_ema".to_string());
+    names.push("spot_kline_imb_slope".to_string());
+
+    // s_bt_imbalance
+    names.push("spot_bt_imb".to_string());
+    names.push("spot_bt_imb_ema".to_string());
+    names.push("spot_bt_imb_slope".to_string());
+
+    // w_mid, last_spot_w_mid
+    names.push("w_mid".to_string());
+    names.push("last_spot_w_mid".to_string());
+
+    // vpin
+    names.push("trade_vpin".to_string());
+    names.push("spot_trade_vpin".to_string());
+
+    // infratio
+    names.push("inf_ratio".to_string());
+    names.push("inf_ratio_ema".to_string());
+    names.push("inf_ratio_slope".to_string());
+    names.push("spot_inf_ratio".to_string());
+    names.push("spot_inf_ratio_ema".to_string());
+    names.push("spot_inf_ratio_slope".to_string());
+
+    // f_bt_askbidpricerange
+    names.push("ask_price_range".to_string());
+    names.push("ask_price_range_ema".to_string());
+    names.push("ask_price_range_slope".to_string());
+    names.push("bid_price_range".to_string());
+    names.push("bid_price_range_ema".to_string());
+    names.push("bid_price_range_slope".to_string());
+
+    // f_bt_askbidage
+    names.push("ask_age".to_string());
+    names.push("ask_age_ema".to_string());
+    names.push("ask_age_slope".to_string());
+    names.push("bid_age".to_string());
+    names.push("bid_age_ema".to_string());
+    names.push("bid_age_slope".to_string());
+
+    // s_bt_askbidpricerange
+    names.push("spot_ask_price_range".to_string());
+    names.push("spot_ask_price_range_ema".to_string());
+    names.push("spot_ask_price_range_slope".to_string());
+    names.push("spot_bid_price_range".to_string());
+    names.push("spot_bid_price_range_ema".to_string());
+    names.push("spot_bid_price_range_slope".to_string());
+
+    // s_bt_askbidage
+    names.push("spot_ask_age".to_string());
+    names.push("spot_ask_age_ema".to_string());
+    names.push("spot_ask_age_slope".to_string());
+    names.push("spot_bid_age".to_string());
+    names.push("spot_bid_age_ema".to_string());
+    names.push("spot_bid_age_slope".to_string());
+
+    // f_bt_cofi
+    names.push("ofi".to_string());
+    names.push("ofi_ema".to_string());
+    names.push("ofi_slope".to_string());
+
+    // s_bt_cofi
+    names.push("spot_ofi".to_string());
+    names.push("spot_ofi_ema".to_string());
+    names.push("spot_ofi_slope".to_string());
+
+    // f_bt_askbidpricerank
+    names.push("ask_price_rank".to_string());
+    names.push("bid_price_rank".to_string());
+    names.push("ask_price_rank_ema".to_string());
+    names.push("bid_price_rank_ema".to_string());
+    names.push("ask_price_rank_slope".to_string());
+    names.push("bid_price_rank_slope".to_string());
+
+    // s_bt_askbidpricerank
+    names.push("spot_ask_price_rank".to_string());
+    names.push("spot_bid_price_rank".to_string());
+    names.push("spot_ask_price_rank_ema".to_string());
+    names.push("spot_bid_price_rank_ema".to_string());
+    names.push("spot_ask_price_rank_slope".to_string());
+    names.push("spot_bid_price_rank_slope".to_string());
+
+    // f_d_priceimpact10
+    names.push("price_impact_10".to_string());
+    names.push("price_impact_10_ema".to_string());
+    names.push("price_impact_10_slope".to_string());
+
+    // f_d_depthpriceskewandkurt
+    names.push("depth_skew".to_string());
+    names.push("depth_kurt".to_string());
+    names.push("depth_skew_ema".to_string());
+    names.push("depth_skew_slope".to_string());
+    names.push("depth_kurt_ema".to_string());
+    names.push("depth_kurt_slope".to_string());
+
+    // f_bt_rollingreturn100
+    names.push("rolling_return_100".to_string());
+    names.push("rolling_return_100_ema".to_string());
+    names.push("rolling_return_100_slope".to_string());
+
+    // s_bt_rollingreturn100
+    names.push("spot_rolling_return_100".to_string());
+    names.push("spot_rolling_return_100_ema".to_string());
+    names.push("spot_rolling_return_100_slope".to_string());
+
+    // f_bt_rollingreturn200
+    names.push("rolling_return_200".to_string());
+    names.push("rolling_return_200_ema".to_string());
+    names.push("rolling_return_200_slope".to_string());
+
+    // s_bt_rollingreturn200
+    names.push("spot_rolling_return_200".to_string());
+    names.push("spot_rolling_return_200_ema".to_string());
+    names.push("spot_rolling_return_200_slope".to_string());
+
+    // f_t_buyinc
+    names.push("buy_increasing".to_string());
+    names.push("buy_increasing_ema".to_string());
+    names.push("buy_increasing_slope".to_string());
+
+    // f_t_sellinc
+    names.push("sell_increasing".to_string());
+    names.push("sell_increasing_ema".to_string());
+    names.push("sell_increasing_slope".to_string());
+
+    // s_t_buyinc
+    names.push("spot_buy_increasing".to_string());
+    names.push("spot_buy_increasing_ema".to_string());
+    names.push("spot_buy_increasing_slope".to_string());
+
+    // s_t_sellinc
+    names.push("spot_sell_increasing".to_string());
+    names.push("spot_sell_increasing_ema".to_string());
+    names.push("spot_sell_increasing_slope".to_string());
+
+    // f_t_arriverate100
+    names.push("arrive_rate_100".to_string());
+    names.push("arrive_rate_100_ema".to_string());
+    names.push("arrive_rate_100_slope".to_string());
+
+    // s_t_arriverate100
+    names.push("spot_arrive_rate_100".to_string());
+    names.push("spot_arrive_rate_100_ema".to_string());
+    names.push("spot_arrive_rate_100_slope".to_string());
+
+    // f_t_arriverate300
+    names.push("arrive_rate_300".to_string());
+    names.push("arrive_rate_300_ema".to_string());
+    names.push("arrive_rate_300_slope".to_string());
+
+    // s_t_arriverate300
+    names.push("spot_arrive_rate_300".to_string());
+    names.push("spot_arrive_rate_300_ema".to_string());
+    names.push("spot_arrive_rate_300_slope".to_string());
+
+    // f_bt_priceidxmax
+    names.push("price_idxmax".to_string());
+    names.push("price_idxmax_ema".to_string());
+    names.push("price_idxmax_slope".to_string());
+
+    // s_bt_priceidxmax
+    names.push("spot_price_idxmax".to_string());
+    names.push("spot_price_idxmax_ema".to_string());
+    names.push("spot_price_idxmax_slope".to_string());
+
+    // f_bt_centerderitwo
+    names.push("center_deri_two".to_string());
+    names.push("center_deri_two_ema".to_string());
+    names.push("center_deri_two_slope".to_string());
+
+    // s_bt_centerderitwo
+    names.push("spot_center_deri_two".to_string());
+    names.push("spot_center_deri_two_ema".to_string());
+    names.push("spot_center_deri_two_slope".to_string());
+
+    // f_d_avgdepthq
+    names.push("avg_depth_qty".to_string());
+    names.push("avg_depth_qty_ema".to_string());
+    names.push("avg_depth_qty_slope".to_string());
+
+    // f_bt_quasi
+    names.push("quasi".to_string());
+    names.push("quasi_ema".to_string());
+    names.push("quasi_slope".to_string());
+
+    // s_bt_quasi
+    names.push("spot_quasi".to_string());
+    names.push("spot_quasi_ema".to_string());
+    names.push("spot_quasi_slope".to_string());
+
+    // f_bt_avgspread
+    names.push("avg_spread".to_string());
+    names.push("avg_spread_ema".to_string());
+    names.push("avg_spread_slope".to_string());
+
+    // s_bt_avgspread
+    names.push("spot_avg_spread".to_string());
+    names.push("spot_avg_spread_ema".to_string());
+    names.push("spot_avg_spread_slope".to_string());
+
+    // f_t_lastrange
+    names.push("last_range".to_string());
+    names.push("last_range_ema".to_string());
+    names.push("last_range_slope".to_string());
+
+    // f_t_absvolkurt
+    names.push("abs_vol_kurt".to_string());
+    names.push("abs_vol_kurt_ema".to_string());
+    names.push("abs_vol_kurt_slope".to_string());
+
+    // f_t_absvolskew
+    names.push("abs_vol_skew".to_string());
+    names.push("abs_vol_skew_ema".to_string());
+    names.push("abs_vol_skew_slope".to_string());
+
+    // f_t_volumekurt
+    names.push("vol_kurt".to_string());
+    names.push("vol_kurt_ema".to_string());
+    names.push("vol_kurt_slope".to_string());
+
+    // f_t_volumeskew
+    names.push("vol_skew".to_string());
+    names.push("vol_skew_ema".to_string());
+    names.push("vol_skew_slope".to_string());
+
+    // f_t_pricekurt
+    names.push("price_kurt".to_string());
+    names.push("price_kurt_ema".to_string());
+    names.push("price_kurt_slope".to_string());
+
+    // f_t_priceskew
+    names.push("price_skew".to_string());
+    names.push("price_skew_ema".to_string());
+    names.push("price_skew_slope".to_string());
+
+    // s_t_lastrange
+    names.push("spot_last_range".to_string());
+    names.push("spot_last_range_ema".to_string());
+    names.push("spot_last_range_slope".to_string());
+
+    // s_t_absvolkurt
+    names.push("spot_abs_vol_kurt".to_string());
+    names.push("spot_abs_vol_kurt_ema".to_string());
+    names.push("spot_abs_vol_kurt_slope".to_string());
+
+    // s_t_absvolskew
+    names.push("spot_abs_vol_skew".to_string());
+    names.push("spot_abs_vol_skew_ema".to_string());
+    names.push("spot_abs_vol_skew_slope".to_string());
+
+    // s_t_volumekurt
+    names.push("spot_vol_kurt".to_string());
+    names.push("spot_vol_kurt_ema".to_string());
+    names.push("spot_vol_kurt_slope".to_string());
+
+    // s_t_volumeskew
+    names.push("spot_vol_skew".to_string());
+    names.push("spot_vol_skew_ema".to_string());
+    names.push("spot_vol_skew_slope".to_string());
+
+    // s_t_pricekurt
+    names.push("spot_price_kurt".to_string());
+    names.push("spot_price_kurt_ema".to_string());
+    names.push("spot_price_kurt_slope".to_string());
+
+    // s_t_priceskew
+    names.push("spot_price_skew".to_string());
+    names.push("spot_price_skew_ema".to_string());
+    names.push("spot_price_skew_slope".to_string());
+
+    // f_dnt_bvdivtn
+    names.push("bv_div_tn".to_string());
+    names.push("bv_div_tn_ema".to_string());
+    names.push("bv_div_tn_slope".to_string());
+
+    // f_dnt_avdivtn
+    names.push("av_div_tn".to_string());
+    names.push("av_div_tn_ema".to_string());
+    names.push("av_div_tn_slope".to_string());
+
+    // f_d_wptomid
+    names.push("wp_to_mid".to_string());
+    names.push("wp_to_mid_ema".to_string());
+    names.push("wp_to_mid_slope".to_string());
+
+    // f_d_askwithdraws
+    names.push("ask_withdraws".to_string());
+    names.push("ask_withdraws_ema".to_string());
+    names.push("ask_withdraws_slope".to_string());
+
+    // f_d_bidwithdraws
+    names.push("bid_withdraws".to_string());
+    names.push("bid_withdraws_ema".to_string());
+    names.push("bid_withdraws_slope".to_string());
+
+    // f_d_avgdistancediff
+    names.push("avg_distance_diff".to_string());
+    names.push("avg_distance_diff_ema".to_string());
+    names.push("avg_distance_diff_slope".to_string());
+
+    names
 }
